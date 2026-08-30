@@ -2,11 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { getSignedUrl } from "@/lib/supabase/signed-url";
+import { getDriveItemDownloadUrl } from "@/lib/microsoft/graph";
 import { bucketForKind, WORKFLOW_STAGE_LABELS, type AttachmentKind, type WorkflowStage } from "@/lib/constants";
 import { Card, Badge } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
 import { DeleteButton } from "@/components/delete-button";
 import { ProjectDocumentUploader } from "@/components/project-document-uploader";
+import { ProjectSharepointPanel } from "@/components/project-sharepoint-panel";
 import { AttachmentsUploader } from "@/components/attachments-uploader";
 
 export const dynamic = "force-dynamic";
@@ -28,12 +30,24 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   if (!project) notFound();
 
+  // Resolve signed URLs for attachments and SharePoint documents.
   const attachmentsWithUrls = await Promise.all(
     (attachments ?? []).map(async (a) => ({
       ...a,
       url: await getSignedUrl(bucketForKind(a.kind as AttachmentKind), a.storage_path),
     }))
   );
+
+  // Resolve download URLs for SharePoint-sourced documents.
+  const documentsWithUrls: Record<string, string> = {};
+  for (const doc of documents ?? []) {
+    if (doc.source === "sharepoint" && project.sharepoint_drive_id && doc.sharepoint_item_id) {
+      const url = await getDriveItemDownloadUrl(project.sharepoint_drive_id, doc.sharepoint_item_id);
+      if (url) {
+        documentsWithUrls[doc.id] = url;
+      }
+    }
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -55,10 +69,23 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       </div>
 
       <div>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-foreground">Documentación y esquemáticos</h2>
-        </div>
-        <ProjectDocumentUploader projectId={project.id} initialDocuments={documents ?? []} />
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Documentación y esquemáticos</h2>
+        <ProjectSharepointPanel
+          projectId={project.id}
+          driveId={project.sharepoint_drive_id}
+          folderItemId={project.sharepoint_folder_item_id}
+          folderName={project.sharepoint_folder_name}
+          lastSyncedAt={project.sharepoint_last_synced_at}
+        />
+      </div>
+
+      <div>
+        <ProjectDocumentUploader
+          projectId={project.id}
+          initialDocuments={documents ?? []}
+          sharepointLinked={!!(project.sharepoint_folder_item_id && project.sharepoint_drive_id)}
+          documentUrls={documentsWithUrls}
+        />
       </div>
 
       <div>

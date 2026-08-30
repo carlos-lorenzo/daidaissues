@@ -70,3 +70,7 @@ export const copilotQuerySchema = z.object({
   query: z.string().trim().min(1).max(2000),
   project_id: z.string().uuid().nullable().optional(),
 });
+
+export const linkSharepointFolderSchema = z.object({
+  shareUrl: z.string().trim().min(1).max(2000),
+});

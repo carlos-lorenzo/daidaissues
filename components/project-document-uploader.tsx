@@ -14,14 +14,20 @@ interface DocumentDTO {
   doc_type: DocumentType;
   storage_path: string | null;
   raw_text: string | null;
+  source?: "manual" | "sharepoint";
+  sharepoint_web_url?: string | null;
 }
 
 export function ProjectDocumentUploader({
   projectId,
   initialDocuments = [],
+  sharepointLinked = false,
+  documentUrls = {},
 }: {
   projectId: string;
   initialDocuments?: DocumentDTO[];
+  sharepointLinked?: boolean;
+  documentUrls?: Record<string, string>;
 }) {
   const [documents, setDocuments] = useState(initialDocuments);
   const [mode, setMode] = useState<"file" | "text">("file");
@@ -117,7 +123,9 @@ export function ProjectDocumentUploader({
 
   return (
     <div className="space-y-4">
-      <Card className="space-y-3">
+      {/* Only show manual upload form if no SharePoint folder is linked */}
+      {!sharepointLinked && (
+        <Card className="space-y-3">
         <div className="flex gap-2">
           <button
             type="button"
@@ -207,30 +215,64 @@ export function ProjectDocumentUploader({
           Guardar documento
         </Button>
       </Card>
+      )}
+
+      {sharepointLinked && (
+        <p className="text-xs text-foreground-muted italic">
+          📁 Esta carpeta está vinculada a SharePoint. Los documentos se sincronizan desde allí. Usa el botón &quot;Sincronizar ahora&quot; para actualizar la lista.
+        </p>
+      )}
 
       {documents.length > 0 && (
         <ul className="space-y-1.5">
-          {documents.map((doc) => (
-            <li
-              key={doc.id}
-              className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <FileText size={14} className="shrink-0 text-foreground-muted" />
-                <div className="min-w-0">
-                  <p className="truncate text-foreground">{doc.title}</p>
-                  <p className="text-xs text-foreground-muted">{DOCUMENT_TYPE_LABELS[doc.doc_type]}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleDelete(doc.id)}
-                className="shrink-0 text-foreground-subtle hover:text-danger"
+          {documents.map((doc) => {
+            const isSharepoint = doc.source === "sharepoint";
+            const downloadUrl = documentUrls[doc.id];
+            return (
+              <li
+                key={doc.id}
+                className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm"
               >
-                <Trash2 size={14} />
-              </button>
-            </li>
-          ))}
+                <div className="flex min-w-0 items-center gap-2">
+                  <FileText size={14} className="shrink-0 text-foreground-muted" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-foreground">{doc.title}</p>
+                      {isSharepoint && (
+                        <span className="shrink-0 rounded-full bg-accent/20 px-1.5 py-0.5 text-xs font-medium text-accent">
+                          📁
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-foreground-muted">{DOCUMENT_TYPE_LABELS[doc.doc_type]}</p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {isSharepoint && downloadUrl && (
+                    <a
+                      href={downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-foreground-subtle hover:text-accent"
+                      aria-label={`Abrir ${doc.title} en SharePoint`}
+                      title="Abrir en SharePoint"
+                    >
+                      <FolderOpen size={14} />
+                    </a>
+                  )}
+                  {!isSharepoint && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(doc.id)}
+                      className="text-foreground-subtle hover:text-danger"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
